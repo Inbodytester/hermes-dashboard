@@ -1,0 +1,457 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+}
+
+:root {
+  --ios-bg: #000000;
+  --ios-surface: #1c1c1e;
+  --ios-surface-2: #2c2c2e;
+  --ios-fill: #3a3a3c;
+  --ios-text: #ffffff;
+  --ios-secondary: rgba(235, 235, 245, 0.6);
+  --ios-tertiary: rgba(235, 235, 245, 0.3);
+  --ios-blue: #0a84ff;
+  --ios-indigo: #5e5ce6;
+  --ios-purple: #bf5af2;
+  --ios-teal: #64d2ff;
+  --ios-green: #30d158;
+  --ios-orange: #ff9f0a;
+  --ios-red: #ff453a;
+  --ios-pink: #ff375f;
+  --ios-yellow: #ffd60a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--ios-bg);
+  color: var(--ios-text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(10, 132, 255, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(10, 132, 255, 0.45);
+}
+
+.ios-bg {
+  background:
+    radial-gradient(circle at 12% 12%, rgba(10, 132, 255, 0.2), transparent 28%),
+    radial-gradient(circle at 82% 18%, rgba(191, 90, 242, 0.16), transparent 24%),
+    radial-gradient(circle at 58% 84%, rgba(100, 210, 255, 0.14), transparent 28%),
+    radial-gradient(circle at 34% 64%, rgba(94, 92, 230, 0.12), transparent 30%),
+    linear-gradient(140deg, #000000 0%, #0b0d12 40%, #050814 75%, #000000 100%);
+}
+
+.ios-noise {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.012) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.012) 1px, transparent 1px);
+  background-size: 18px 18px;
+  mask-image: radial-gradient(circle at center, black 30%, transparent 100%);
+}
+
+.ios-panel {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 30px;
+  background: linear-gradient(180deg, rgba(28, 28, 30, 0.82), rgba(22, 22, 24, 0.74));
+  padding: 20px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(30px);
+}
+
+.ios-button-primary,
+.ios-button-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 9px 14px;
+  transition: transform 180ms ease, filter 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.ios-button-primary {
+  color: white;
+  border: 1px solid rgba(10, 132, 255, 0.32);
+  background: linear-gradient(135deg, rgba(10, 132, 255, 0.98), rgba(94, 92, 230, 0.94));
+  box-shadow: 0 12px 28px rgba(10, 132, 255, 0.2);
+}
+
+.ios-button-secondary {
+  color: var(--ios-text);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ios-button-primary:hover,
+.ios-button-secondary:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+
+.ios-button-primary:hover {
+  box-shadow: 0 16px 34px rgba(10, 132, 255, 0.28);
+}
+
+.ios-button-secondary:hover {
+  border-color: rgba(10, 132, 255, 0.24);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12);
+}
+
+.ios-input {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ios-text);
+  outline: none;
+  padding: 10px 14px;
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+
+.ios-input::placeholder {
+  color: var(--ios-tertiary);
+}
+
+.ios-input:focus {
+  border-color: rgba(10, 132, 255, 0.38);
+  background: rgba(255, 255, 255, 0.075);
+  box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.08);
+}
+
+.ios-toggle {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  transition: background 200ms ease, border-color 200ms ease;
+}
+
+.ios-toggle span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #ffffff;
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), background 200ms ease, box-shadow 200ms ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.ios-toggle-on {
+  border-color: rgba(10, 132, 255, 0.35);
+  background: rgba(10, 132, 255, 0.3);
+}
+
+.ios-toggle-on span {
+  transform: translateX(20px);
+  background: white;
+  box-shadow: 0 6px 16px rgba(10, 132, 255, 0.28);
+}
+
+.ios-orbital-glow {
+  background:
+    radial-gradient(circle at center, rgba(10, 132, 255, 0.16), transparent 38%),
+    radial-gradient(circle at center, rgba(191, 90, 242, 0.12), transparent 56%),
+    radial-gradient(circle at 50% 50%, rgba(100, 210, 255, 0.12), transparent 70%);
+}
+
+.pulse-core {
+  position: relative;
+  z-index: 3;
+  width: 168px;
+  height: 168px;
+  border-radius: 999px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  background:
+    radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.14), transparent 30%),
+    linear-gradient(135deg, rgba(10, 132, 255, 0.38), rgba(94, 92, 230, 0.42), rgba(191, 90, 242, 0.38));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 70px rgba(94, 92, 230, 0.35),
+    0 0 120px rgba(10, 132, 255, 0.12);
+  backdrop-filter: blur(20px);
+  animation: coreBreathe 4s ease-in-out infinite;
+}
+
+.pulse-ring {
+  position: absolute;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.pulse-ring-one {
+  width: 220px;
+  height: 220px;
+  border-color: rgba(10, 132, 255, 0.22);
+  animation: orbit 18s linear infinite;
+}
+
+.pulse-ring-two {
+  width: 274px;
+  height: 274px;
+  border-color: rgba(94, 92, 230, 0.2);
+  animation: orbitReverse 22s linear infinite;
+}
+
+.pulse-ring-three {
+  width: 330px;
+  height: 330px;
+  border-style: dashed;
+  border-color: rgba(100, 210, 255, 0.14);
+  animation: orbit 28s linear infinite;
+}
+
+.pulse-satellite {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(0.2px);
+}
+
+.pulse-satellite-a {
+  width: 10px;
+  height: 10px;
+  background: var(--ios-teal);
+  box-shadow: 0 0 18px rgba(100, 210, 255, 0.5);
+  animation: satelliteA 7s ease-in-out infinite;
+}
+
+.pulse-satellite-b {
+  width: 12px;
+  height: 12px;
+  background: var(--ios-purple);
+  box-shadow: 0 0 18px rgba(191, 90, 242, 0.45);
+  animation: satelliteB 9s ease-in-out infinite;
+}
+
+.pulse-satellite-c {
+  width: 8px;
+  height: 8px;
+  background: var(--ios-blue);
+  box-shadow: 0 0 18px rgba(10, 132, 255, 0.45);
+  animation: satelliteC 11s ease-in-out infinite;
+}
+
+.terminal-glow {
+  background:
+    radial-gradient(circle at 14% 10%, rgba(10, 132, 255, 0.24), transparent 26%),
+    radial-gradient(circle at 86% 0%, rgba(191, 90, 242, 0.18), transparent 28%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 75%);
+}
+
+.terminal-scanlines {
+  background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 100% 4px;
+  mix-blend-mode: soft-light;
+}
+
+.terminal-scroll {
+  scrollbar-color: rgba(10, 132, 255, 0.34) transparent;
+}
+
+@keyframes appIconBreathe {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 42px rgba(94, 92, 230, 0.35);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 58px rgba(94, 92, 230, 0.48);
+  }
+}
+
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes barRise {
+  from {
+    transform: scaleY(0.2);
+    opacity: 0.25;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes meterSweep {
+  0%, 100% {
+    filter: saturate(0.9) brightness(1);
+  }
+  50% {
+    filter: saturate(1.25) brightness(1.12);
+  }
+}
+
+@keyframes signalDance {
+  0%, 100% {
+    transform: scaleY(0.65);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1.05);
+    opacity: 1;
+  }
+}
+
+@keyframes logCursor {
+  0%, 48% {
+    opacity: 1;
+  }
+  49%, 100% {
+    opacity: 0;
+  }
+}
+
+@keyframes coreBreathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbitReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes satelliteA {
+  0%, 100% {
+    transform: translate(104px, -34px);
+  }
+  25% {
+    transform: translate(-64px, -114px);
+  }
+  50% {
+    transform: translate(-120px, 28px);
+  }
+  75% {
+    transform: translate(54px, 116px);
+  }
+}
+
+@keyframes satelliteB {
+  0%, 100% {
+    transform: translate(-134px, 10px);
+  }
+  25% {
+    transform: translate(-26px, -138px);
+  }
+  50% {
+    transform: translate(136px, -12px);
+  }
+  75% {
+    transform: translate(24px, 136px);
+  }
+}
+
+@keyframes satelliteC {
+  0%, 100% {
+    transform: translate(0px, -156px);
+  }
+  25% {
+    transform: translate(152px, 0px);
+  }
+  50% {
+    transform: translate(0px, 156px);
+  }
+  75% {
+    transform: translate(-152px, 0px);
+  }
+}
+
+.animate-app-icon-breathe {
+  animation: appIconBreathe 3.6s ease-in-out infinite;
+}
+
+.animate-panel-in {
+  animation: panelIn 420ms ease both;
+}
+
+.animate-bar-rise {
+  animation: barRise 780ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-origin: bottom;
+}
+
+.animate-meter-sweep {
+  animation: meterSweep 2.8s ease-in-out infinite;
+}
+
+.animate-signal-dance {
+  animation: signalDance 1.8s ease-in-out infinite;
+  transform-origin: bottom;
+}
+
+.animate-log-cursor {
+  animation: logCursor 1s steps(1) infinite;
+}

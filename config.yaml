@@ -1,0 +1,20 @@
+agent:
+  name: hermes-primary
+  mode: autonomous
+  max_concurrent_sessions: 6
+  default_model: claude-3.5-sonnet
+
+analytics:
+  cache_path: data/analytics_cache.json
+  retain_days: 30
+  token_costs: true
+
+skills:
+  web_research: true
+  code_patch: true
+  browser_control: false
+  shell_readonly: true
+
+security:
+  encrypted_keys: true
+  require_approval_for_high_risk: true

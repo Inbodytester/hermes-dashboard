@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+
+# Build output
+dist/
+
+# Data & local state
+data/keys.json
+data/sessions.json
+data/cron.json
+data/analytics_cache.json
+
+# Env
+.env
+.env.local
+
+# OS
+.DS_Store
+*.swp
+*.swo
+
+# Editor
+.vscode/
+.idea/
+*.code-workspace
+
+# Python
+*.egg-info/
+.mypy_cache/
+.pytest_cache/
+
+# Logs
+*.log
