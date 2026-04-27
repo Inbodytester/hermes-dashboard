@@ -30,6 +30,7 @@ CONFIG_PATH = HERMES_HOME / "config.yaml"
 SESSIONS_DIR = HERMES_HOME / "sessions"
 LOGS_DIR = HERMES_HOME / "logs"
 SKILLS_DIR = HERMES_HOME / "skills"
+CRON_PATH = HERMES_HOME / "cron" / "jobs.json"
 
 # Dashboard-local data dir (analytics cache, encrypted keys, cron state)
 # Can be overridden with HERMES_DATA_DIR env var

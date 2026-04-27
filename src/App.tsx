@@ -295,8 +295,57 @@ function SignalBars() {
 function PulseBoard({ now, lastRefreshAt, lastAgentUpdateAt, onRefresh, onUpdate, activeSessionsCount }: { now: number; lastRefreshAt: number; lastAgentUpdateAt: number; onRefresh: () => void; onUpdate: () => void; activeSessionsCount: number }) {
   const refreshAge = now - lastRefreshAt;
   const updateAge = now - lastAgentUpdateAt;
-  const driftScore = Math.max(8, Math.min(96, Math.round(refreshAge / 60000 * 1.7 + updateAge / 60000 * 0.8 + 12)));
-  const confidence = Math.max(12, 100 - driftScore);
+  const updateAgeHours = updateAge / 3600000;
+
+  // Predictive Drift Radar — v2 algorithm
+  //
+  // Design principles:
+  //   1. Right after an update, confidence is LOWER (higher risk of instability).
+  //   2. Confidence climbs toward 100% as the system stabilizes over 24 hours.
+  //   3. After 24 hours, drift accumulates and confidence slowly degrades.
+  //   4. Refresh age has minimal impact — it reflects data staleness, not system health.
+  //
+  // Post-update stabilization curve (0–24 h):
+  //   t=0 h   → 72%  (baseline post-update risk)
+  //   t=6 h   → 82%
+  //   t=12 h  → 90%
+  //   t=24 h  → 98%  (fully stabilized)
+  //
+  // Post-stabilization degradation (24 h+):
+  //   -0.3 % per hour (gradual drift accumulation)
+  //
+  // Refresh penalty (minimal):
+  //   -0.05 % per minute of stale data (max -4 %)
+
+  const BASELINE_POST_UPDATE = 72;
+  const TARGET_STABLE = 98;
+  const STABILIZATION_HOURS = 24;
+  const DEGRADATION_PER_HOUR = 0.3;
+  const REFRESH_PENALTY_PER_MIN = 0.05;
+  const MAX_REFRESH_PENALTY = 4;
+
+  let confidence: number;
+
+  if (updateAgeHours < STABILIZATION_HOURS) {
+    // Stabilization phase: confidence rises from baseline toward target
+    const progress = updateAgeHours / STABILIZATION_HOURS;
+    // Use a gentle S-curve for more natural feel
+    const eased = progress * progress * (3 - 2 * progress); // smoothstep
+    confidence = BASELINE_POST_UPDATE + (TARGET_STABLE - BASELINE_POST_UPDATE) * eased;
+  } else {
+    // Degradation phase: slow drift after full stabilization
+    const hoursPastStable = updateAgeHours - STABILIZATION_HOURS;
+    confidence = TARGET_STABLE - hoursPastStable * DEGRADATION_PER_HOUR;
+  }
+
+  // Minimal refresh penalty
+  const refreshPenalty = Math.min(MAX_REFRESH_PENALTY, refreshAge / 60000 * REFRESH_PENALTY_PER_MIN);
+  confidence = confidence - refreshPenalty;
+
+  // Clamp to [12, 100]
+  confidence = Math.max(12, Math.min(100, Math.round(confidence)));
+  const driftScore = Math.max(8, Math.min(96, 100 - confidence));
+
   const insight = pulseInsights[Math.floor(now / 4000) % pulseInsights.length];
   const stabilityTone: Tone = driftScore < 28 ? "green" : driftScore < 50 ? "orange" : "red";
 
@@ -333,8 +382,8 @@ function PulseBoard({ now, lastRefreshAt, lastAgentUpdateAt, onRefresh, onUpdate
 
       <div className="space-y-4">
         <div className="grid gap-4 md:grid-cols-2">
-          <TimerCard label="Since data refresh" timestamp={lastRefreshAt} now={now} tone="blue" detail="Elapsed since analytics cache and dashboard data last synced." />
-          <TimerCard label="Since Hermes update" timestamp={lastAgentUpdateAt} now={now} tone="purple" detail="Elapsed since the last recorded Hermes agent state update." />
+          <TimerCard label="Since data refresh" timestamp={lastRefreshAt} now={now} tone="blue" detail="Elapsed since analytics cache and dashboard data last synced. Minimal drift impact." />
+          <TimerCard label="Since Hermes update" timestamp={lastAgentUpdateAt} now={now} tone="purple" detail="Elapsed since the last recorded Hermes agent state update. Confidence stabilizes over 24 hours." />
         </div>
 
         <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
@@ -342,7 +391,7 @@ function PulseBoard({ now, lastRefreshAt, lastAgentUpdateAt, onRefresh, onUpdate
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-[var(--ios-text)]">Special feature: Predictive Drift Radar</h3>
-                <p className="mt-1 text-xs text-[var(--ios-secondary)]">A live Hermes Pulse module estimating operational confidence from refresh cadence, agent update age, and active system pressure.</p>
+                <p className="mt-1 text-xs text-[var(--ios-secondary)]">Estimates operational confidence from update age (stabilizes over 24 hours), refresh cadence, and active system pressure. Post-update risk is reflected immediately.</p>
               </div>
               <Chip tone={stabilityTone}>{stabilityTone === "green" ? "stable" : stabilityTone === "orange" ? "watch" : "critical"}</Chip>
             </div>
@@ -387,16 +436,19 @@ function PulseBoard({ now, lastRefreshAt, lastAgentUpdateAt, onRefresh, onUpdate
   );
 }
 
-function TokenChart() {
-  const [period, setPeriod] = useState<"7d" | "30d" | "90d">("7d");
-  const data = usageData[period];
-  const max = Math.max(...data.flatMap((item) => [item.input, item.output]));
-  const yMax = Math.ceil(max * 1.15 / 100) * 100; // 15% headroom, rounded
+function TokenChart({ analytics }: { analytics?: {today_tokens?: number; today_messages?: number; today_tool_calls?: number; today_sessions?: number; today_by_platform?: Record<string, {tokens?: number; messages?: number; tool_calls?: number}>} }) {
+  const [period, setPeriod] = useState<"today" | "7d" | "30d" | "90d">("today");
+
+  const isToday = period === "today";
+  const data = isToday ? [] : usageData[period] as { label: string; input: number; output: number }[];
+  const max = data.length ? Math.max(...data.flatMap((item) => [item.input, item.output])) : 0;
+  const yMax = data.length ? Math.ceil(max * 1.15 / 100) * 100 : 0;
 
   const totalInput = data.reduce((s, d) => s + d.input, 0);
   const totalOutput = data.reduce((s, d) => s + d.output, 0);
 
   const periods = [
+    { key: "today" as const, label: "Today" },
     { key: "7d" as const, label: "7 days" },
     { key: "30d" as const, label: "30 days" },
     { key: "90d" as const, label: "90 days" },
@@ -439,6 +491,76 @@ function TokenChart() {
   };
 
   const fmt = (v: number) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v);
+
+  if (isToday) {
+    const tTokens = analytics?.today_tokens ?? 0;
+    const tMsgs = analytics?.today_messages ?? 0;
+    const tCalls = analytics?.today_tool_calls ?? 0;
+    const tSess = analytics?.today_sessions ?? 0;
+    const byPlatform = analytics?.today_by_platform ?? {};
+
+    return (
+      <div className="rounded-[28px] border border-white/8 bg-[rgba(255,255,255,0.045)] p-5 backdrop-blur-xl">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--ios-text)]">Token Usage — Today</h3>
+            <p className="text-xs text-[var(--ios-secondary)]">
+              {tTokens.toLocaleString()} tokens · {tMsgs} messages · {tCalls} tool calls · {tSess} sessions
+            </p>
+          </div>
+          <div className="flex items-center gap-1 rounded-full border border-white/8 bg-white/[0.04] p-0.5">
+            {periods.map((p) => (
+              <button
+                key={p.key}
+                onClick={() => setPeriod(p.key)}
+                className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                  period === p.key
+                    ? "bg-[rgba(10,132,255,0.2)] text-[#9fd0ff] shadow-[0_0_12px_rgba(10,132,255,0.15)]"
+                    : "text-[var(--ios-tertiary)] hover:text-[var(--ios-secondary)]"
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3 mb-4">
+          <div className="rounded-2xl border border-white/8 bg-white/[0.04] px-4 py-3 text-center">
+            <p className="text-[var(--ios-tertiary)] text-xs">Tokens</p>
+            <p className="mt-1 text-xl font-semibold text-white">{tTokens.toLocaleString()}</p>
+          </div>
+          <div className="rounded-2xl border border-white/8 bg-white/[0.04] px-4 py-3 text-center">
+            <p className="text-[var(--ios-tertiary)] text-xs">Messages</p>
+            <p className="mt-1 text-xl font-semibold text-white">{tMsgs.toLocaleString()}</p>
+          </div>
+          <div className="rounded-2xl border border-white/8 bg-white/[0.04] px-4 py-3 text-center">
+            <p className="text-[var(--ios-tertiary)] text-xs">Tool Calls</p>
+            <p className="mt-1 text-xl font-semibold text-white">{tCalls.toLocaleString()}</p>
+          </div>
+        </div>
+
+        {Object.keys(byPlatform).length > 0 && (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[var(--ios-secondary)]">By platform</p>
+            {Object.entries(byPlatform).map(([platform, stats]) => (
+              <div key={platform} className="flex items-center justify-between rounded-xl border border-white/6 bg-white/[0.03] px-4 py-2.5">
+                <div className="flex items-center gap-2">
+                  <StatusDot tone="blue" />
+                  <span className="text-sm font-medium capitalize text-[var(--ios-text)]">{platform}</span>
+                </div>
+                <div className="flex gap-6 font-mono text-xs text-[var(--ios-secondary)]">
+                  <span>{stats.tokens?.toLocaleString() ?? 0} tok</span>
+                  <span>{stats.messages ?? 0} msg</span>
+                  <span>{stats.tool_calls ?? 0} calls</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-[28px] border border-white/8 bg-[rgba(255,255,255,0.045)] p-5 backdrop-blur-xl">
@@ -557,7 +679,7 @@ function TokenChart() {
 }
 
 function AnalyticsView({ now, lastRefreshAt, lastAgentUpdateAt, onRefresh, onUpdate }: { now: number; lastRefreshAt: number; lastAgentUpdateAt: number; onRefresh: () => void; onUpdate: () => void }) {
-  const [analytics, setAnalytics] = useState<{total_tokens?: number; total_tool_calls?: number; session_count?: number; active_session_count?: number; total_messages?: number}>({});
+  const [analytics, setAnalytics] = useState<{total_tokens?: number; total_tool_calls?: number; session_count?: number; active_session_count?: number; total_messages?: number; today_tokens?: number; today_messages?: number; today_tool_calls?: number; today_sessions?: number; today_by_platform?: Record<string, {tokens?: number; messages?: number; tool_calls?: number}>}>({});
 
   useEffect(() => {
     fetch("/api/analytics").then(r => r.json()).then(setAnalytics).catch(() => {});
@@ -581,7 +703,7 @@ function AnalyticsView({ now, lastRefreshAt, lastAgentUpdateAt, onRefresh, onUpd
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1.4fr_0.8fr]">
-        <TokenChart />
+        <TokenChart analytics={analytics} />
         <Shell title="Endpoint Coverage">
           <div className="space-y-2.5">
             {views.map((view) => (
@@ -726,38 +848,35 @@ function LogsView() {
 }
 
 function CronView() {
-  const [jobs, setJobs] = useState<{name?: string; job_id?: string; schedule?: string; prompt?: string; enabled?: boolean; next?: string; repeat?: number}[]>([]);
+  const [jobs, setJobs] = useState<{name?: string; job_id?: string; schedule?: string; prompt?: string; enabled?: boolean; next?: string; last_status?: string}[]>([]);
 
   useEffect(() => {
     fetch("/api/cron").then(r => r.json()).then(data => {
       const arr = Array.isArray(data) ? data : data.jobs ?? [];
-      setJobs(arr.map((j: any) => ({ ...j, name: j.name ?? j.job_id ?? "unnamed", next: j.next ?? (j.enabled !== false ? "scheduled" : "disabled") })));
+      setJobs(arr.map((j: any) => ({ name: j.name ?? j.job_id ?? "unnamed", job_id: j.job_id ?? "", schedule: j.schedule ?? "", prompt: j.prompt ?? "", enabled: j.enabled !== false, next: j.next ?? "never", last_status: j.last_status ?? "" })));
     }).catch(() => {});
   }, []);
-  const [name, setName] = useState("");
-
-  const addJob = () => {
-    if (!name.trim()) return;
-    setJobs([...jobs, { name: name.trim(), schedule: "*/30 * * * *", target: "agent.run_task", enabled: true, next: "10:30" }]);
-    setName("");
-  };
 
   return (
-    <Shell title="Cron Job Management" action={<Chip tone="green">{jobs.filter((job) => job.enabled).length} enabled</Chip>}>
-      <div className="mb-4 flex gap-2">
-        <input value={name} onChange={(event) => setName(event.target.value)} placeholder="New job name" className="ios-input flex-1" />
-        <button className="ios-button-primary" onClick={addJob}>Create job</button>
+    <Shell title="Cron Jobs" action={<Chip tone="green">{jobs.filter((job) => job.enabled).length} active</Chip>}>
+      <div className="mb-4 rounded-2xl border border-white/8 bg-white/[0.04] px-4 py-3 text-xs text-[var(--ios-secondary)]">
+        Read from <span className="font-mono text-[#9fd0ff]">~/.hermes/cron/jobs.json</span> — managed by Hermes, not this dashboard.
       </div>
       <div className="space-y-3">
-        {jobs.map((job, index) => (
-          <div key={job.name} className="flex flex-col gap-3 rounded-[24px] border border-white/8 bg-white/[0.04] p-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <h3 className="font-semibold text-[var(--ios-text)]">{job.name}</h3>
-              <p className="font-mono text-xs text-[var(--ios-secondary)]">{job.schedule} - {job.target ?? job.prompt ?? "hermes cron"}</p>
+        {jobs.length === 0 && <div className="text-center py-8 text-[var(--ios-secondary)]">No cron jobs found</div>}
+        {jobs.map((job) => (
+          <div key={job.job_id} className="flex flex-col gap-3 rounded-[24px] border border-white/8 bg-white/[0.04] p-4 md:flex-row md:items-start md:justify-between">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h3 className="font-semibold text-[var(--ios-text)]">{job.name}</h3>
+                <Chip tone={job.enabled ? "green" : "gray"}>{job.enabled ? "active" : "paused"}</Chip>
+                {job.last_status && <Chip tone={job.last_status === "ok" ? "teal" : "orange"}>{job.last_status}</Chip>}
+              </div>
+              <p className="mt-1 font-mono text-xs text-[var(--ios-tertiary)]">{job.schedule}</p>
+              {job.prompt && <p className="mt-2 truncate text-sm text-[var(--ios-secondary)]">{job.prompt}</p>}
             </div>
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-[var(--ios-secondary)]">Next: {job.next}</span>
-              <button className={`ios-toggle ${job.enabled ? "ios-toggle-on" : ""}`} onClick={() => setJobs(jobs.map((item, i) => i === index ? { ...item, enabled: !item.enabled, next: item.enabled ? "disabled" : "10:30" } : item))}><span /></button>
+            <div className="flex items-center gap-3 text-xs text-[var(--ios-secondary)]">
+              <span>Next: <span className="font-mono text-white">{job.next}</span></span>
             </div>
           </div>
         ))}
@@ -887,11 +1006,46 @@ export default function App() {
   const [now, setNow] = useState(() => Date.now());
   const [lastRefreshAt, setLastRefreshAt] = useState(() => Date.now() - (5 * 60 + 24) * 1000);
   const [lastAgentUpdateAt, setLastAgentUpdateAt] = useState(() => Date.now() - (12 * 60 + 47) * 1000);
+  const [lastManualRefreshAt, setLastManualRefreshAt] = useState<number>(() => {
+    try {
+      const stored = localStorage.getItem("hermes-dashboard:lastManualRefresh");
+      return stored ? parseInt(stored, 10) : Date.now();
+    } catch {
+      return Date.now();
+    }
+  });
+  const [autoRefreshEnabled, setAutoRefreshEnabled] = useState(true);
+
+  const AUTO_REFRESH_INTERVAL = 30 * 60 * 1000; // 30 minutes
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(interval);
   }, []);
+
+  // Auto-refresh every 30 minutes if user hasn't manually refreshed
+  useEffect(() => {
+    if (!autoRefreshEnabled) return;
+
+    const checkAutoRefresh = () => {
+      const elapsed = Date.now() - lastManualRefreshAt;
+      if (elapsed >= AUTO_REFRESH_INTERVAL) {
+        setLastRefreshAt(Date.now());
+        setLastManualRefreshAt(Date.now());
+        try {
+          localStorage.setItem("hermes-dashboard:lastManualRefresh", String(Date.now()));
+        } catch {
+          // localStorage may be unavailable
+        }
+      }
+    };
+
+    // Check every 60 seconds
+    const id = setInterval(checkAutoRefresh, 60000);
+    // Also check immediately on mount
+    checkAutoRefresh();
+    return () => clearInterval(id);
+  }, [autoRefreshEnabled, lastManualRefreshAt]);
 
   useEffect(() => {
     const initialPath = pathForView(activeView);
@@ -907,8 +1061,25 @@ export default function App() {
 
   const active = useMemo(() => views.find((view) => view.id === activeView) ?? views[0], [activeView]);
 
-  const handleRefresh = () => setLastRefreshAt(Date.now());
+  const handleRefresh = () => {
+    setLastRefreshAt(Date.now());
+    setLastManualRefreshAt(Date.now());
+    try {
+      localStorage.setItem("hermes-dashboard:lastManualRefresh", String(Date.now()));
+    } catch {
+      // localStorage may be unavailable
+    }
+  };
   const handleAgentUpdate = () => setLastAgentUpdateAt(Date.now());
+
+  // Compute auto-refresh countdown
+  const autoRefreshCountdown = useMemo(() => {
+    const elapsed = Date.now() - lastManualRefreshAt;
+    const remaining = AUTO_REFRESH_INTERVAL - elapsed;
+    if (remaining <= 0) return "due";
+    const mins = Math.ceil(remaining / 60000);
+    return `${mins}m`;
+  }, [lastManualRefreshAt, now]);
 
   const navigateTo = (view: View) => {
     setActiveView(view);

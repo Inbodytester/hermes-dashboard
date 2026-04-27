@@ -105,6 +105,21 @@ Sensitive write endpoints are rate-limited:
 ### Config Validation
 The config editor blocks dangerous keys and patterns including: `api_key`, `secret`, `password`, `token`, `exec:`, `command:`, `shell:`, `__import__`, `subprocess`, `eval:`, and API key-like strings (`sk-...`). API keys must be stored via `/api/keys`, not embedded in config.
 
+## Predictive Drift Radar
+
+The PulseBoard includes a **Predictive Drift Radar** that estimates Hermes' operational autonomy confidence. The algorithm uses a 24-hour stabilization model:
+
+- **Post-update risk**: Confidence starts lower immediately after a Hermes update (72%), reflecting the higher risk of new issues.
+- **Stabilization phase** (0–24 hours): Confidence rises smoothly using a S-curve (smoothstep) toward the target (98%) as the system proves stable.
+- **Degradation phase** (24+ hours): After full stabilization, confidence degrades slowly at 0.3% per hour, modeling natural drift over time.
+- **Refresh penalty**: Dashboard refresh age has minimal impact — at most a 4% penalty, preventing stale data from significantly affecting confidence.
+
+This means updates are not punished — the system recovers confidence over 24 hours of stable operation.
+
+## Auto-Refresh
+
+The dashboard auto-refreshes every **30 minutes** if the user hasn't manually refreshed within that window. The last manual refresh time is persisted in `localStorage` (`hermes-dashboard:lastManualRefresh`), so the interval resets on user interaction and survives page reloads. A countdown timer in the UI shows when the next auto-refresh is due.
+
 ## File Structure
 
 ```

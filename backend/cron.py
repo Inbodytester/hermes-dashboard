@@ -1,38 +1,43 @@
 import json
 from typing import Any
 
-from .config import DATA_DIR, ensure_data_dir
+from .config import CRON_PATH, ensure_data_dir
 
 
-CRON_PATH = DATA_DIR / "cron.json"
-DEFAULT_JOBS = [
-    {"name": "nightly-evals", "schedule": "0 2 * * *", "target": "hermes eval run --suite smoke", "enabled": True, "next": "02:00"},
-    {"name": "session-rollup", "schedule": "*/15 * * * *", "target": "analytics.refresh_cache", "enabled": True, "next": "10:15"},
-]
+def _job_to_summary(job: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "name": job.get("name", "unknown"),
+        "schedule": job.get("schedule_display", "") or str(job.get("schedule", "")),
+        "prompt": job.get("prompt", ""),
+        "enabled": job.get("enabled", False),
+        "next": _format_next(job.get("next_run_at", "")),
+        "last_status": job.get("last_status", ""),
+        "job_id": job.get("id", ""),
+    }
+
+
+def _format_next(ts: str) -> str:
+    if not ts:
+        return "never"
+    try:
+        from datetime import datetime
+        dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        return dt.strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return ts[:16] if len(ts) >= 16 else ts
 
 
 def list_jobs() -> list[dict[str, Any]]:
-    ensure_data_dir()
-    if not CRON_PATH.exists():
-        save_jobs(DEFAULT_JOBS)
-    with CRON_PATH.open("r", encoding="utf-8") as file:
-        return json.load(file)
-
-
-def save_jobs(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    ensure_data_dir()
-    with CRON_PATH.open("w", encoding="utf-8") as file:
-        json.dump(jobs, file, indent=2)
-    return jobs
+    if CRON_PATH.exists():
+        try:
+            with CRON_PATH.open("r", encoding="utf-8") as f:
+                data = json.load(f)
+            jobs = data if isinstance(data, list) else data.get("jobs", [])
+            return [_job_to_summary(j) for j in jobs]
+        except (json.JSONDecodeError, OSError):
+            pass
+    return []
 
 
 def upsert_job(job: dict[str, Any]) -> dict[str, Any]:
-    jobs = list_jobs()
-    for index, existing in enumerate(jobs):
-        if existing["name"] == job["name"]:
-            jobs[index] = {**existing, **job}
-            save_jobs(jobs)
-            return jobs[index]
-    jobs.append(job)
-    save_jobs(jobs)
-    return job
+    raise NotImplementedError("Cron job creation reads from the real Hermes cron source and cannot be modified via the dashboard.")

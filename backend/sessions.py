@@ -51,6 +51,8 @@ def _parse_session_file(path: Path) -> dict[str, Any] | None:
         first_ts = None
         last_ts = None
 
+        _CHARS_PER_TOKEN = 4
+
         for line in lines:
             try:
                 msg = json.loads(line)
@@ -69,16 +71,18 @@ def _parse_session_file(path: Path) -> dict[str, Any] | None:
                 user_msgs += 1
             elif role == "assistant":
                 assistant_msgs += 1
-                # Count tool calls in assistant messages
                 if msg.get("tool_calls"):
                     tool_calls += len(msg["tool_calls"])
             elif role == "tool":
                 tool_calls += 1
 
-            # Try to extract token usage
+            # Extract token usage; fall back to content-based estimation
             usage = msg.get("usage", {})
             if usage:
                 total_tokens += usage.get("total_tokens", 0)
+            else:
+                content = msg.get("content", "") or ""
+                total_tokens += len(content) // _CHARS_PER_TOKEN
 
         # Extract session key / platform info from meta
         session_key = meta.get("session_key", session_id)
@@ -113,14 +117,81 @@ def _parse_session_file(path: Path) -> dict[str, Any] | None:
         }
 
 
+def _parse_json_session(path: Path) -> dict[str, Any] | None:
+    """Parse a .json session file (newer format with a messages array)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+
+    session_id = path.stem
+    messages: list[dict[str, Any]] = data if isinstance(data, list) else data.get("messages", [])
+    if not messages:
+        return None
+
+    user_msgs = 0
+    assistant_msgs = 0
+    tool_calls = 0
+    total_tokens = 0
+    first_ts = None
+    last_ts = None
+
+    _CHARS_PER_TOKEN = 4
+
+    for msg in messages:
+        role = msg.get("role", "")
+        ts = msg.get("timestamp", "")
+        if ts:
+            if first_ts is None:
+                first_ts = ts
+            last_ts = ts
+
+        if role == "user":
+            user_msgs += 1
+        elif role == "assistant":
+            assistant_msgs += 1
+            if msg.get("tool_calls"):
+                tool_calls += len(msg["tool_calls"])
+        elif role == "tool":
+            tool_calls += 1
+
+        usage = msg.get("usage", {})
+        if usage:
+            total_tokens += usage.get("total_tokens", 0)
+        else:
+            content = msg.get("content", "") or ""
+            total_tokens += len(content) // _CHARS_PER_TOKEN
+
+    session_data = data if isinstance(data, dict) else {}
+    return {
+        "session_id": session_id,
+        "session_key": session_data.get("session_id", session_id),
+        "platform": session_data.get("platform", "unknown"),
+        "created_at": first_ts or session_data.get("session_start", ""),
+        "last_activity": last_ts or session_data.get("last_updated", ""),
+        "message_count": user_msgs + assistant_msgs,
+        "user_messages": user_msgs,
+        "assistant_messages": assistant_msgs,
+        "tool_calls": tool_calls,
+        "tokens": total_tokens,
+        "status": "completed",
+        "file": str(path),
+    }
+
+
 def list_sessions() -> list[dict[str, Any]]:
-    """List all sessions from ~/.hermes/sessions/*.jsonl files."""
+    """List all sessions from ~/.hermes/sessions/*.jsonl and session_*.json files."""
     if not SESSIONS_DIR.exists():
         return []
 
     sessions = []
     for f in sorted(SESSIONS_DIR.glob("*.jsonl"), reverse=True):
         parsed = _parse_session_file(f)
+        if parsed:
+            sessions.append(parsed)
+
+    for f in sorted(SESSIONS_DIR.glob("session_*.json"), reverse=True):
+        parsed = _parse_json_session(f)
         if parsed:
             sessions.append(parsed)
 

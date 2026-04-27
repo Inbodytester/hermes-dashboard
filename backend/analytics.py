@@ -23,19 +23,15 @@ def calculate_analytics() -> dict[str, Any]:
     total_tool_calls = sum(int(s.get("tool_calls", 0)) for s in sessions)
     active_sessions = [s for s in sessions if s.get("status") == "running"]
 
-    # Group by platform
-    by_platform: dict[str, dict[str, Any]] = {}
+    by_platform: dict[str, dict[str, int]] = {}
     for s in sessions:
         platform = s.get("platform", "unknown")
-        entry = by_platform.setdefault(platform, {
-            "sessions": 0, "tokens": 0, "messages": 0, "tool_calls": 0,
-        })
+        entry = by_platform.setdefault(platform, {"sessions": 0, "tokens": 0, "messages": 0, "tool_calls": 0})
         entry["sessions"] += 1
         entry["tokens"] += int(s.get("tokens", 0))
         entry["messages"] += int(s.get("message_count", 0))
         entry["tool_calls"] += int(s.get("tool_calls", 0))
 
-    # Recent activity (last 7 days)
     now = datetime.now()
     week_ago = now - timedelta(days=7)
     recent = []
@@ -49,6 +45,21 @@ def calculate_analytics() -> dict[str, Any]:
             except ValueError:
                 pass
 
+    today_prefix = now.date().isoformat()
+    today_sessions = [s for s in sessions if (s.get("created_at") or "").startswith(today_prefix)]
+    today_tokens = sum(int(s.get("tokens", 0)) for s in today_sessions)
+    today_messages = sum(int(s.get("message_count", 0)) for s in today_sessions)
+    today_tool_calls = sum(int(s.get("tool_calls", 0)) for s in today_sessions)
+    today_sessions_count = len(today_sessions)
+
+    today_by_platform: dict[str, dict[str, int]] = {}
+    for s in today_sessions:
+        p = s.get("platform", "unknown")
+        e = today_by_platform.setdefault(p, {"tokens": 0, "messages": 0, "tool_calls": 0})
+        e["tokens"] += int(s.get("tokens", 0))
+        e["messages"] += int(s.get("message_count", 0))
+        e["tool_calls"] += int(s.get("tool_calls", 0))
+
     return {
         "session_count": len(sessions),
         "active_session_count": len(active_sessions),
@@ -57,6 +68,11 @@ def calculate_analytics() -> dict[str, Any]:
         "total_messages": total_messages,
         "total_tool_calls": total_tool_calls,
         "by_platform": by_platform,
+        "today_tokens": today_tokens,
+        "today_messages": today_messages,
+        "today_tool_calls": today_tool_calls,
+        "today_sessions": today_sessions_count,
+        "today_by_platform": today_by_platform,
     }
 
 
